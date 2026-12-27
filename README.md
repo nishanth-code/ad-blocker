@@ -7,7 +7,9 @@ GoDNS is a small Go DNS server for experimenting with network-wide domain blocki
 - Serves DNS over UDP and TCP.
 - Returns NXDOMAIN for domains in configs/blocked-domains.txt and their subdomains.
 - Uses DNS-over-HTTPS to Cloudflare by default, or plain DNS when given a host:port.
-- Provides a local web page for custom block and allow rules.
+- Caches successful upstream answers in a bounded in-memory LRU until their DNS TTL expires.
+- Keeps a bounded, in-memory recent-query history.
+- Provides a local web page for custom block and allow rules and base list refresh.
 - Binds DNS and web listeners to localhost by default.
 
 ## Build and run
@@ -18,7 +20,11 @@ Use Go 1.26 or newer from PowerShell:
     go build -o .\godns.exe .\cmd\godns
     .\godns.exe
 
-Open the rules page at http://127.0.0.1:8080. The page adds and removes custom block and allow rules. Allow rules override the imported base list and custom block rules. Changes apply immediately and persist in configs/custom-blocked-domains.txt and configs/allowed-domains.txt.
+Open the rules page at http://127.0.0.1:8080. The page adds and removes custom block and allow rules, refreshes the base list, and shows cache metrics plus recent DNS queries. Allow rules override the imported base list and custom block rules. Changes apply immediately and persist in configs/custom-blocked-domains.txt and configs/allowed-domains.txt.
+
+Recent query history is kept in memory, shows at most 500 requests by default, and clears when GoDNS restarts. Use -query-log-size to change the limit.
+
+Cache capacity defaults to 25,000 entries. Set -cache-size 0 to disable caching.
 
 The base blocklist is a local snapshot of StevenBlack Unified Hosts. Click Refresh StevenBlack blocklist in the web page to download, validate, and activate a newer snapshot without restarting GoDNS. A failed download or validation keeps the current list active. The loader accepts plain domain-per-line lists and hosts-file entries such as 0.0.0.0 ads.example, and deduplicates domains. The refresh source can be changed with -blocklist-url.
 

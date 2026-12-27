@@ -9,7 +9,7 @@
     body { margin: 0; }
     header { background: #102a43; color: white; padding: 1.4rem max(1rem, calc((100% - 980px) / 2)); }
     header h1 { margin: 0; font-size: 1.55rem; }
-    main { max-width: 980px; margin: 1.5rem auto; padding: 0 1rem 2rem; }
+    main { max-width: 1120px; margin: 1.5rem auto; padding: 0 1rem 2rem; }
     .intro, .panel { background: white; border: 1px solid #d9e2ec; border-radius: 12px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
     .forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
     h2 { margin-top: 0; font-size: 1.15rem; }
@@ -22,6 +22,16 @@
     ul { list-style: none; padding: 0; margin: 0; }
     li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-top: 1px solid #e4e7eb; overflow-wrap: anywhere; }
     .empty { color: #627d98; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .75rem; }
+    .stat { border: 1px solid #d9e2ec; border-radius: 8px; padding: .7rem; }
+    .stat strong { display: block; font-size: 1.25rem; }
+    .stat span { color: #52606d; font-size: .88rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: .55rem .45rem; border-top: 1px solid #e4e7eb; white-space: nowrap; }
+    td.domain { white-space: normal; overflow-wrap: anywhere; }
+    .history-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    .history-heading h2 { margin-bottom: 0; }
   </style>
 </head>
 <body>
@@ -35,6 +45,35 @@
         <button type="submit">Refresh StevenBlack blocklist</button>
       </form>
       <p class="hint">GoDNS validates the downloaded list before replacing the current snapshot. If refresh fails, the active list stays in place.</p>
+    </section>
+    <section class="panel">
+      <h2>DNS answer cache</h2>
+      <div class="stats">
+        <div class="stat"><strong>{{.Cache.Hits}}</strong><span>Hits</span></div>
+        <div class="stat"><strong>{{.Cache.Misses}}</strong><span>Misses</span></div>
+        <div class="stat"><strong>{{.Cache.Entries}} / {{.Cache.Capacity}}</strong><span>Entries / capacity</span></div>
+        <div class="stat"><strong>{{.Cache.Evictions}}</strong><span>Evictions</span></div>
+      </div>
+      <p class="hint">Successful DNS answers stay cached until their TTL expires. Errors and blocked queries are not cached.</p>
+    </section>
+    <section class="panel">
+      <div class="history-heading">
+        <h2>Recent DNS queries ({{len .Recent}})</h2>
+        <form method="post" action="/logs/clear"><button class="remove" type="submit">Clear history</button></form>
+      </div>
+      <p class="hint">History is kept in memory and clears when GoDNS restarts.</p>
+      {{if .Recent}}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Client</th><th>Domain</th><th>Type</th><th>Outcome</th><th>Source</th><th>Response</th><th>Latency</th></tr></thead>
+          <tbody>
+            {{range .Recent}}
+            <tr><td>{{.At.Format "15:04:05"}}</td><td>{{.Client}}</td><td class="domain">{{.Name}}</td><td>{{.Type}}</td><td>{{.Outcome}}</td><td>{{.Source}}</td><td>{{.ResponseCode}}</td><td>{{.Latency}}</td></tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}<p class="empty">No DNS queries recorded yet.</p>{{end}}
     </section>
     <section class="forms">
       <form class="panel" method="post" action="/block">

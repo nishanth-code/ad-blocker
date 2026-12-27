@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/nishanth-code/ad-blocker/internal/blocklist"
+	"github.com/nishanth-code/ad-blocker/internal/cache"
+	"github.com/nishanth-code/ad-blocker/internal/querylog"
 	"github.com/nishanth-code/ad-blocker/internal/rules"
 )
 
@@ -19,28 +21,33 @@ type pageData struct {
 	BaseCount int
 	Blocked   []string
 	Allowed   []string
+	Cache     cache.Stats
+	Recent    []querylog.Entry
 	Message   string
 }
 
 type server struct {
 	rules    *rules.Store
 	base     *blocklist.Manager
+	cache    *cache.CachingResolver
+	history  *querylog.Buffer
 	template *template.Template
 }
 
-// New builds a local rules page for managing custom rules and refreshing the base list.
-func New(ruleStore *rules.Store, base *blocklist.Manager) (http.Handler, error) {
+// New builds the local rules page with cache and recent-query information.
+func New(ruleStore *rules.Store, base *blocklist.Manager, cachedResolver *cache.CachingResolver, history *querylog.Buffer) (http.Handler, error) {
 	page, err := template.ParseFS(templateFiles, "templates/index.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse rules page: %w", err)
 	}
-	ui := &server{rules: ruleStore, base: base, template: page}
+	ui := &server{rules: ruleStore, base: base, cache: cachedResolver, history: history, template: page}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", ui.index)
 	mux.HandleFunc("/block", ui.addBlocked)
 	mux.HandleFunc("/allow", ui.addAllowed)
 	mux.HandleFunc("/remove", ui.remove)
 	mux.HandleFunc("/refresh", ui.refresh)
+	mux.HandleFunc("/logs/clear", ui.clearHistory)
 	return mux, nil
 }
 
@@ -61,6 +68,8 @@ func (ui *server) index(writer http.ResponseWriter, request *http.Request) {
 		BaseCount: ui.base.Len(),
 		Blocked:   ui.rules.Blocked(),
 		Allowed:   ui.rules.Allowed(),
+		Cache:     ui.cache.Stats(),
+		Recent:    ui.history.Recent(),
 		Message:   request.URL.Query().Get("message"),
 	}
 	if err := ui.template.ExecuteTemplate(writer, "index.html", data); err != nil {
@@ -144,6 +153,14 @@ func (ui *server) refresh(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	ui.redirect(writer, request, fmt.Sprintf("Blocklist refreshed successfully: %d unique domains loaded.", count))
+}
+
+func (ui *server) clearHistory(writer http.ResponseWriter, request *http.Request) {
+	if !ui.validPost(writer, request) {
+		return
+	}
+	ui.history.Clear()
+	ui.redirect(writer, request, "Recent DNS query history cleared.")
 }
 
 func (ui *server) validPost(writer http.ResponseWriter, request *http.Request) bool {

@@ -16,7 +16,9 @@ import (
 	"github.com/miekg/dns"
 
 	"github.com/nishanth-code/ad-blocker/internal/blocklist"
+	"github.com/nishanth-code/ad-blocker/internal/cache"
 	"github.com/nishanth-code/ad-blocker/internal/dnsserver"
+	"github.com/nishanth-code/ad-blocker/internal/querylog"
 	"github.com/nishanth-code/ad-blocker/internal/rules"
 	"github.com/nishanth-code/ad-blocker/internal/upstream"
 	"github.com/nishanth-code/ad-blocker/internal/webui"
@@ -37,11 +39,19 @@ func run() error {
 	blocklistURL := flag.String("blocklist-url", "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", "HTTPS URL for the base blocklist refresh")
 	customBlockPath := flag.String("custom-blocklist", "configs/custom-blocked-domains.txt", "path to custom block rules")
 	allowlistPath := flag.String("allowlist", "configs/allowed-domains.txt", "path to allow rules")
+	cacheSize := flag.Int("cache-size", 25000, "maximum cached DNS answers; 0 disables caching")
+	queryLogSize := flag.Int("query-log-size", 500, "maximum recent DNS queries kept in memory")
 	timeout := flag.Duration("timeout", 8*time.Second, "upstream DNS query timeout")
 	flag.Parse()
 
 	if *timeout <= 0 {
 		return fmt.Errorf("timeout must be greater than zero")
+	}
+	if *cacheSize < 0 {
+		return fmt.Errorf("cache-size cannot be negative")
+	}
+	if *queryLogSize <= 0 {
+		return fmt.Errorf("query-log-size must be greater than zero")
 	}
 	blocks, err := blocklist.NewManager(*blocklistPath, *blocklistURL)
 	if err != nil {
@@ -51,11 +61,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	resolver, err := upstream.New(*upstreamAddress, *timeout)
+	upstreamResolver, err := upstream.New(*upstreamAddress, *timeout)
 	if err != nil {
 		return err
 	}
-	webHandler, err := webui.New(userRules, blocks)
+	cachedResolver := cache.New(upstreamResolver, *cacheSize)
+	history := querylog.New(*queryLogSize)
+	webHandler, err := webui.New(userRules, blocks, cachedResolver, history)
 	if err != nil {
 		return err
 	}
@@ -80,7 +92,7 @@ func run() error {
 		}
 	}
 
-	handler := dnsserver.NewHandler(blocks, userRules, resolver)
+	handler := dnsserver.NewHandler(blocks, userRules, cachedResolver, history)
 	udpServer := &dns.Server{PacketConn: packetConn, Net: "udp", Handler: handler}
 	tcpServer := &dns.Server{Listener: tcpListener, Net: "tcp", Handler: handler}
 
@@ -119,6 +131,8 @@ func run() error {
 		"dns_address", *listenAddress,
 		"web_interface", webAddress,
 		"upstream", *upstreamAddress,
+		"cache_capacity", *cacheSize,
+		"query_log_capacity", *queryLogSize,
 		"base_blocked_domains", blocks.Len(),
 		"custom_blocked_domains", len(userRules.Blocked()),
 		"allowed_domains", len(userRules.Allowed()),
