@@ -1,0 +1,4 @@
+# One domain per line. Each rule also blocks all subdomains.
+doubleclick.net
+googlesyndication.com
+googleadservices.com
