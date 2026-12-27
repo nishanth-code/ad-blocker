@@ -3,6 +3,7 @@ package blocklist
 import (
 	"bufio"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 
@@ -14,7 +15,7 @@ type List struct {
 	domains map[string]struct{}
 }
 
-// Load reads one domain per line. Blank lines and text after # are ignored.
+// Load reads plain domain lists and hosts-file entries. Blank lines and comments are ignored.
 func Load(path string) (*List, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -31,15 +32,27 @@ func Load(path string) (*List, error) {
 		if comment := strings.IndexByte(line, '#'); comment >= 0 {
 			line = line[:comment]
 		}
-
-		domain := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(line)), ".")
-		if domain == "" {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
 			continue
 		}
-		if _, ok := dns.IsDomainName(dns.Fqdn(domain)); !ok {
-			return nil, fmt.Errorf("%s:%d: invalid domain %q", path, lineNo, domain)
+
+		// Hosts files begin with an address followed by one or more hostnames.
+		domains := fields
+		if net.ParseIP(fields[0]) != nil {
+			domains = fields[1:]
 		}
-		list.domains[domain] = struct{}{}
+
+		for _, candidate := range domains {
+			domain := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(candidate)), ".")
+			if domain == "" || net.ParseIP(domain) != nil {
+				continue
+			}
+			if _, ok := dns.IsDomainName(dns.Fqdn(domain)); !ok {
+				return nil, fmt.Errorf("%s:%d: invalid domain %q", path, lineNo, domain)
+			}
+			list.domains[domain] = struct{}{}
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("read blocklist %q: %w", path, err)

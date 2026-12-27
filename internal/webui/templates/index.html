@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GoDNS rules</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17202a; background: #f4f7f9; }
+    body { margin: 0; }
+    header { background: #102a43; color: white; padding: 1.4rem max(1rem, calc((100% - 980px) / 2)); }
+    header h1 { margin: 0; font-size: 1.55rem; }
+    main { max-width: 980px; margin: 1.5rem auto; padding: 0 1rem 2rem; }
+    .intro, .panel { background: white; border: 1px solid #d9e2ec; border-radius: 12px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+    .forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    h2 { margin-top: 0; font-size: 1.15rem; }
+    label { display: block; font-weight: 650; margin-bottom: .45rem; }
+    input[type=text] { box-sizing: border-box; width: 100%; padding: .7rem; border: 1px solid #9fb3c8; border-radius: 7px; font: inherit; }
+    button { margin-top: .65rem; border: 0; border-radius: 7px; padding: .65rem .9rem; color: white; background: #176b87; font: inherit; font-weight: 650; cursor: pointer; }
+    button.remove { margin: 0; padding: .35rem .6rem; background: #9b2c2c; }
+    .notice { border-left: 4px solid #176b87; background: #e6f6fb; padding: .75rem 1rem; border-radius: 5px; }
+    .hint { color: #52606d; font-size: .92rem; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-top: 1px solid #e4e7eb; overflow-wrap: anywhere; }
+    .empty { color: #627d98; }
+  </style>
+</head>
+<body>
+  <header><h1>GoDNS rules</h1></header>
+  <main>
+    <section class="intro">
+      <p>Base blocklist: {{.BaseCount}} domains from the imported StevenBlack list.</p>
+      <p class="hint">Rules match the domain and its subdomains. Allow rules take precedence over the imported list and custom block rules. Changes apply immediately and persist across restarts.</p>
+      {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+      <form method="post" action="/refresh">
+        <button type="submit">Refresh StevenBlack blocklist</button>
+      </form>
+      <p class="hint">GoDNS validates the downloaded list before replacing the current snapshot. If refresh fails, the active list stays in place.</p>
+    </section>
+    <section class="forms">
+      <form class="panel" method="post" action="/block">
+        <h2>Add a block rule</h2>
+        <label for="block-domain">Domain</label>
+        <input id="block-domain" type="text" name="domain" placeholder="ads.example.com" autocomplete="off" required>
+        <button type="submit">Add to blocklist</button>
+      </form>
+      <form class="panel" method="post" action="/allow">
+        <h2>Add an allow rule</h2>
+        <label for="allow-domain">Domain</label>
+        <input id="allow-domain" type="text" name="domain" placeholder="needed.example.com" autocomplete="off" required>
+        <button type="submit">Add to allowlist</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Your custom block rules ({{len .Blocked}})</h2>
+      {{if .Blocked}}
+      <ul>
+        {{range .Blocked}}
+        <li><span>{{.}}</span><form method="post" action="/remove"><input type="hidden" name="list" value="block"><input type="hidden" name="domain" value="{{.}}"><button class="remove" type="submit">Remove</button></form></li>
+        {{end}}
+      </ul>
+      {{else}}<p class="empty">No custom block rules yet.</p>{{end}}
+    </section>
+    <section class="panel">
+      <h2>Your allow rules ({{len .Allowed}})</h2>
+      {{if .Allowed}}
+      <ul>
+        {{range .Allowed}}
+        <li><span>{{.}}</span><form method="post" action="/remove"><input type="hidden" name="list" value="allow"><input type="hidden" name="domain" value="{{.}}"><button class="remove" type="submit">Remove</button></form></li>
+        {{end}}
+      </ul>
+      {{else}}<p class="empty">No allow rules yet.</p>{{end}}
+    </section>
+  </main>
+</body>
+</html>

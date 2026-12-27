@@ -6,17 +6,19 @@ import (
 	"github.com/miekg/dns"
 
 	"github.com/nishanth-code/ad-blocker/internal/blocklist"
+	"github.com/nishanth-code/ad-blocker/internal/rules"
 	"github.com/nishanth-code/ad-blocker/internal/upstream"
 )
 
-// Handler applies local block rules and forwards other DNS questions.
+// Handler applies allow rules, block rules, then forwards remaining DNS questions.
 type Handler struct {
-	blocks   *blocklist.List
-	resolver upstream.Resolver
+	blocks    *blocklist.Manager
+	userRules *rules.Store
+	resolver  upstream.Resolver
 }
 
-func NewHandler(blocks *blocklist.List, resolver upstream.Resolver) *Handler {
-	return &Handler{blocks: blocks, resolver: resolver}
+func NewHandler(blocks *blocklist.Manager, userRules *rules.Store, resolver upstream.Resolver) *Handler {
+	return &Handler{blocks: blocks, userRules: userRules, resolver: resolver}
 }
 
 func (handler *Handler) ServeDNS(writer dns.ResponseWriter, request *dns.Msg) {
@@ -26,7 +28,10 @@ func (handler *Handler) ServeDNS(writer dns.ResponseWriter, request *dns.Msg) {
 	}
 
 	for _, question := range request.Question {
-		if handler.blocks.Blocks(question.Name) {
+		if handler.userRules.IsAllowed(question.Name) {
+			continue
+		}
+		if handler.blocks.Blocks(question.Name) || handler.userRules.IsBlocked(question.Name) {
 			slog.Info("blocked DNS query", "name", question.Name, "client", writer.RemoteAddr())
 			writeResponse(writer, request, dns.RcodeNameError)
 			return
